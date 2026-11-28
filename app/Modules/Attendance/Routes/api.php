@@ -4,9 +4,17 @@ use App\Modules\Attendance\Controllers\Api\V1\AttendanceApiController;
 use App\Modules\Attendance\Controllers\Api\V1\AttendanceConfigController;
 use App\Modules\Attendance\Controllers\Api\V1\LegacyInputApiController;
 use App\Modules\Attendance\Controllers\Api\V1\ManualSyncController;
+use App\Modules\Attendance\Controllers\Api\V1\RawKehadiranController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware(['auth:sanctum'])->group(function () {
+
+    // ========== RAW KEHADIRAN ==========
+
+    Route::prefix('attendance/raw')->group(function () {
+        Route::get('/', [RawKehadiranController::class, 'index'])
+            ->name('attendance.raw.index');
+    });
 
     // ========== ATTENDANCE LOGS ==========
 
