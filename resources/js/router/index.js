@@ -30,6 +30,7 @@ const DocumentsIndex = () => import('../Pages/Admin/Employees/Documents/Index.vu
 const TerminationsIndex = () => import('../Pages/Admin/Employees/Terminations/Index.vue')
 const AttendanceIndex = () => import('../Pages/Admin/Attendance/Index.vue')
 const AttendanceRecap = () => import('../Pages/Admin/Attendance/Recap/Index.vue')
+const RawKehadiran = () => import('../Pages/Admin/Attendance/Raw/Index.vue')
 const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
 const RosterIndex = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
 const SyncKehadiran = () => import('../Pages/Admin/Attendance/SyncKehadiran.vue')
@@ -165,6 +166,7 @@ const routes = [
       { path: 'employees/documents', name: 'employees.documents', component: DocumentsIndex, meta: { title: 'Dokumen' } },
       { path: 'employees/terminations', name: 'employees.terminations', component: TerminationsIndex, meta: { title: 'Resign & PHK' } },
       { path: 'attendance/recap', name: 'attendance.recap', component: AttendanceRecap, meta: { title: 'Resume Kehadiran' } },
+      { path: 'attendance/raw', name: 'attendance.raw', component: RawKehadiran, meta: { title: 'Raw Kehadiran' } },
       { path: 'attendance/import', name: 'attendance.import', component: LogImport, meta: { title: 'Import Log' } },
       { path: 'attendance/cek-log', name: 'attendance.cek-log', component: () => import('../Pages/Admin/Attendance/CekLog.vue'), meta: { title: 'Cek Log Kehadiran' } },
       { path: 'attendance/roster', name: 'attendance.roster', component: RosterIndex, meta: { title: 'Roster' } },

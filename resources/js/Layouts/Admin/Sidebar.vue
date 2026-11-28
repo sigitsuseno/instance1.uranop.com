@@ -106,6 +106,7 @@ const allMenus = [
       { title: 'Sync Kehadiran', icon: 'bx bx-sync', route: '/admin/attendance/sync', visible: isSuperadmin.value || isHrmanager.value },
       { title: 'Hitung Lembur', icon: 'bx bx-calculator', route: '/admin/attendance/overtime-calculation', visible: isSuperadmin.value || isHrmanager.value },
       { title: 'Resume Kehadiran', icon: 'bx bx-file', route: '/admin/attendance/recap', visible: true },
+      { title: 'Raw Kehadiran', icon: 'bx bx-list-ul', route: '/admin/attendance/raw' },
       { title: 'Consecutive Day', icon: 'bx bx-calendar-star', route: '/admin/attendance/consecutive', visible: true },
       { title: 'Input Data Lama', icon: 'bx bx-history', route: '/admin/attendance/input-data-lama', visible: isSuperadmin.value },
     ],

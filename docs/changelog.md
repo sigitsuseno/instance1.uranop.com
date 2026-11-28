@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28
+- [New] Raw Kehadiran: halaman baru di menu **Kehadiran** (`/admin/attendance/raw`) yang menampilkan scanlog mentah per karyawan per hari — kolom **NIP, Nama, Tanggal, Scan 1–4** (scan ke-5 dan seterusnya tidak ditampilkan). Filter **Periode Payroll** + pencarian nama/NIP, dengan pagination. Data dibaca langsung dari `att_raw_logs` (read-only) dan dipetakan ke karyawan lewat `employees.nip`. Tombol **Export Excel** menghasilkan berkas mengikuti `sample_data/25 APRIL-24 MEI'26.xlsx`: sheet bernama periode (mis. `25 APRIL-24 MEI'26`), baris judul `Pegawai`/`Data scanlog`, kolom **PIN, NIP, Nama, Jabatan, Departemen, Kantor, Tanggal, Scan 1–4**. Endpoint: `GET /api/v1/attendance/raw` dan `GET /api/v1/attendance/raw/export`
+
+## 2026-11-27
+- [New] Export Excel `/admin/employees/salaries`: tombol **Export** menghasilkan berkas `.xlsx` dengan kolom **NIP, Gaji Pokok, Tunjangan Skill, Insentive, Premi, Tanggal Efektif, Tanggal Akhir, Nomer Surat, Alasan**. Pencarian, tipe perubahan, dan status yang sedang aktif ikut dipakai sebagai filter. `Tunjangan Skill` diambil dari kolom `tunjangan`; `Insentive` belum punya kolom di `employee_salaries` sehingga selalu ditulis **0**. Endpoint: `GET /api/v1/employees/salaries/export`
+
 ## 2026-11-03
 - [New] Export Excel & Print PDF `/supervisor/payroll`: menambahkan kolom **Revisi** di antara **GAJI** dan **Tunjangan**, baik pada baris data maupun **GRAND TOTAL**. Nilai negatif tampil dengan tanda minus (mis. `-500.000`); nilai 0 tampil `-` di PDF. Jumlah kolom Excel menjadi 26 (A–Z)
 - [Fix] Print PDF `/supervisor/payroll`: kertas diganti ke **F4 / Folio landscape (215 × 330 mm)** karena A4 landscape memotong kolom kanan setelah kolom Revisi ditambahkan. DomPDF tidak punya preset F4, ukurannya di-set lewat array point
