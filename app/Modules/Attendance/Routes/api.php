@@ -12,6 +12,8 @@ Route::prefix('v1')->middleware(['auth:sanctum'])->group(function () {
     // ========== RAW KEHADIRAN ==========
 
     Route::prefix('attendance/raw')->group(function () {
+        Route::get('/export', [RawKehadiranController::class, 'export'])
+            ->name('attendance.raw.export');
         Route::get('/', [RawKehadiranController::class, 'index'])
             ->name('attendance.raw.index');
     });

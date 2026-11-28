@@ -116,4 +116,72 @@ class RawKehadiranTest extends TestCase
             ->assertJsonCount(4, 'data.1.scans')
             ->assertJsonPath('data.1.scans.3', '09:00:00');
     }
+
+    public function test_export_menghasilkan_berkas_sesuai_sample(): void
+    {
+        $this->employee('DUA', '2');
+        $this->employee('SEPULUH', '10');
+        $this->log('10', '2026-05-02 06:00:00', 'SEPULUH');
+        $this->log('10', '2026-05-02 07:00:00', 'SEPULUH');
+        $this->log('2', '2026-04-25 07:43:27', 'DUA');
+        $this->log('2', '2026-04-25 17:05:50', 'DUA');
+
+        $response = $this->actingAs($this->user(), 'sanctum')
+            ->get('/api/v1/attendance/raw/export?period_id='.$this->period()->id);
+
+        $response->assertOk();
+        $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
+
+        $this->assertSame("25 APRIL-24 MEI'26", $sheet->getTitle());
+        $this->assertSame('Pegawai', $sheet->getCell('A1')->getValue());
+        $this->assertSame('Data scanlog', $sheet->getCell('G1')->getValue());
+        $this->assertSame(
+            ['PIN', 'NIP', 'Nama', 'Jabatan', 'Departemen', 'Kantor', 'Tanggal', 'Scan 1', 'Scan 2', 'Scan 3', 'Scan 4'],
+            $sheet->rangeToArray('A2:K2')[0]
+        );
+
+        $this->assertSame('2', $sheet->getCell('A3')->getValue());
+        $this->assertSame('2', $sheet->getCell('B3')->getValue());
+        $this->assertSame('DUA', $sheet->getCell('C3')->getValue());
+        $this->assertSame('25-04-2026', $sheet->getCell('G3')->getValue());
+        $this->assertSame('07:43:27', $sheet->getCell('H3')->getValue());
+        $this->assertSame('17:05:50', $sheet->getCell('I3')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('J3')->getValue());
+
+        // PIN 10 setelah PIN 2 (numerik)
+        $this->assertSame('10', $sheet->getCell('A4')->getValue());
+    }
+
+    public function test_export_karyawan_tanpa_master_dan_periode_kosong(): void
+    {
+        $this->log('251', '2026-05-02 07:00:00', 'ORANG LAMA');
+
+        $response = $this->actingAs($this->user(), 'sanctum')
+            ->get('/api/v1/attendance/raw/export?period_id='.$this->period()->id);
+
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame('251', $sheet->getCell('A3')->getValue());
+        $this->assertSame('251', $sheet->getCell('B3')->getValue());
+        $this->assertSame('ORANG LAMA', $sheet->getCell('C3')->getValue());
+        $this->assertSame('', (string) $sheet->getCell('D3')->getValue());
+
+        $emptyPeriod = PayPeriod::create([
+            'uuid' => (string) Str::uuid(), 'name' => 'Kosong', 'period_year' => 2026,
+            'period_month' => 6, 'start_date' => '2026-05-25', 'end_date' => '2026-06-24',
+        ]);
+
+        $empty = $this->actingAs($this->user(), 'sanctum')
+            ->get('/api/v1/attendance/raw/export?period_id='.$emptyPeriod->id);
+
+        $empty->assertOk();
+        $emptySheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($empty->getFile()->getPathname())->getActiveSheet();
+        $this->assertSame(2, $emptySheet->getHighestRow());
+    }
+
+    public function test_export_menolak_pemanggil_tanpa_login(): void
+    {
+        $this->getJson('/api/v1/attendance/raw/export?period_id=1')->assertUnauthorized();
+    }
 }
