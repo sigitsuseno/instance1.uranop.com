@@ -17,8 +17,10 @@ berkas yang sama seperti `sample_data/25 APRIL-24 MEI'26.xlsx`.
   - Baris 1: `Pegawai` (A–F) dan `Data scanlog` (G–K), bold.
   - Baris 2: `PIN, NIP, Nama, Jabatan, Departemen, Kantor, Tanggal, Scan 1–4`.
   - Data: `Tanggal` format `dd-mm-yyyy`, scan format `H:i:s`.
-  - Urut nama karyawan, lalu tanggal; hanya hari yang punya scan.
-  - Font 8pt Segoe UI, header center, border tipis, freeze baris 2.
+  - Urut PIN secara numerik (PIN `2` sebelum `10`, seperti sample), lalu tanggal;
+    hanya hari yang punya scan.
+  - Font 8pt Segoe UI, kedua baris header center (baris 1 bold), lebar kolom
+    A–G = 14 dan H–K = 7, border tipis.
 
 ## Non-tujuan
 
@@ -42,6 +44,11 @@ berkas yang sama seperti `sample_data/25 APRIL-24 MEI'26.xlsx`.
 - **Periode:** dari `pay_periods.start_date` s/d `end_date`.
 - **Filter ikut export:** pencarian dan periode yang aktif di layar dipakai saat
   export (sama dengan yang terlihat).
+- **Akses:** endpoint dibatasi `role:superadmin|hrmanager|manajemen`, sama
+  dengan visibilitas menu Kehadiran.
+- **Nama berkas unduhan:** memakai nama periode (`Raw Kehadiran Mei 2026.xlsx`)
+  agar tidak mengandung apostrof yang memotong nama berkas; nama sheet tetap
+  gaya sample.
 
 ## Pendekatan yang dipilih
 
@@ -65,7 +72,7 @@ berkas yang sama seperti `sample_data/25 APRIL-24 MEI'26.xlsx`.
 - `resources/js/Pages/Admin/Attendance/Raw/Index.vue` + route
   `/admin/attendance/raw` di `resources/js/router/index.js` + item sidebar
   `Raw Kehadiran` di `resources/js/Layouts/Admin/Sidebar.vue`.
-- Test `tests/Feature/RawKehadiranExportTest.php` — header/format export,
+- Test `tests/Feature/RawKehadiranTest.php` — header/format export,
   grouping 4 scan, filter periode & pencarian, auth.
 
 ## Dibiarkan ke pembangun

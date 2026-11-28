@@ -17,11 +17,15 @@ class RawKehadiranTest extends TestCase
 
     private function user(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Test HR',
             'email' => Str::lower(Str::random(8)).'@example.test',
             'password' => Hash::make('password'),
         ]);
+
+        $user->assignRole(\Spatie\Permission\Models\Role::findOrCreate('hrmanager', 'web'));
+
+        return $user;
     }
 
     private function employee(string $name, string $nip): Employee
@@ -131,6 +135,10 @@ class RawKehadiranTest extends TestCase
 
         $response->assertOk();
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString(
+            'Raw Kehadiran Mei 2026.xlsx',
+            (string) $response->headers->get('content-disposition')
+        );
 
         $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
 
@@ -152,6 +160,17 @@ class RawKehadiranTest extends TestCase
 
         // PIN 10 setelah PIN 2 (numerik)
         $this->assertSame('10', $sheet->getCell('A4')->getValue());
+
+        // Tata letak mengikuti sample: kolom A–G lebar 14, H–K lebar 7,
+        // kedua baris header center, hanya baris 1 yang bold.
+        $this->assertSame(14.0, $sheet->getColumnDimension('A')->getWidth());
+        $this->assertSame(14.0, $sheet->getColumnDimension('G')->getWidth());
+        $this->assertSame(7.0, $sheet->getColumnDimension('H')->getWidth());
+        $this->assertSame(7.0, $sheet->getColumnDimension('K')->getWidth());
+        $this->assertSame('center', $sheet->getStyle('A1')->getAlignment()->getHorizontal());
+        $this->assertSame('center', $sheet->getStyle('A2')->getAlignment()->getHorizontal());
+        $this->assertTrue($sheet->getStyle('A1')->getFont()->getBold());
+        $this->assertFalse($sheet->getStyle('A2')->getFont()->getBold());
     }
 
     public function test_export_karyawan_tanpa_master_dan_periode_kosong(): void
@@ -178,6 +197,58 @@ class RawKehadiranTest extends TestCase
         $empty->assertOk();
         $emptySheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($empty->getFile()->getPathname())->getActiveSheet();
         $this->assertSame(2, $emptySheet->getHighestRow());
+    }
+
+    public function test_list_menampilkan_pin_tanpa_master(): void
+    {
+        $this->log('251', '2026-05-02 07:00:00', 'ORANG LAMA');
+
+        $response = $this->actingAs($this->user(), 'sanctum')
+            ->getJson('/api/v1/attendance/raw?period_id='.$this->period()->id);
+
+        $response->assertOk()
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('data.0.nip', '251')
+            ->assertJsonPath('data.0.name', 'ORANG LAMA')
+            ->assertJsonPath('data.0.position', '')
+            ->assertJsonPath('data.0.department', '');
+    }
+
+    public function test_list_hanya_menampilkan_scan_dalam_periode(): void
+    {
+        $this->log('1', '2026-04-24 23:59:59', 'BATAS');
+        $this->log('1', '2026-04-25 00:00:00', 'BATAS');
+        $this->log('1', '2026-05-24 23:59:59', 'BATAS');
+        $this->log('1', '2026-05-25 00:00:00', 'BATAS');
+
+        $response = $this->actingAs($this->user(), 'sanctum')
+            ->getJson('/api/v1/attendance/raw?period_id='.$this->period()->id);
+
+        $response->assertOk()
+            ->assertJsonPath('total', 2)
+            ->assertJsonPath('data.0.date', '2026-04-25')
+            ->assertJsonPath('data.0.scans', ['00:00:00'])
+            ->assertJsonPath('data.1.date', '2026-05-24')
+            ->assertJsonPath('data.1.scans', ['23:59:59']);
+    }
+
+    public function test_raw_menolak_user_tanpa_role_kehadiran(): void
+    {
+        $user = User::create([
+            'name' => 'Tanpa Role',
+            'email' => Str::lower(Str::random(8)).'@example.test',
+            'password' => Hash::make('password'),
+        ]);
+
+        $period = $this->period();
+
+        $this->actingAs($user, 'sanctum')
+            ->getJson('/api/v1/attendance/raw?period_id='.$period->id)
+            ->assertForbidden();
+
+        $this->actingAs($user, 'sanctum')
+            ->get('/api/v1/attendance/raw/export?period_id='.$period->id)
+            ->assertForbidden();
     }
 
     public function test_export_menolak_pemanggil_tanpa_login(): void

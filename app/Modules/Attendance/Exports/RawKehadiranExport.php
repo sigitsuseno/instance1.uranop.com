@@ -79,9 +79,10 @@ class RawKehadiranExport implements FromArray, WithColumnWidths, WithCustomValue
 
     public function columnWidths(): array
     {
+        // Mengikuti sample: kolom Pegawai (A–G) lebar 14, scanlog (H–K) lebar 7.
         return [
-            'A' => 14,
-            'H' => 7,
+            'A' => 14, 'B' => 14, 'C' => 14, 'D' => 14, 'E' => 14, 'F' => 14, 'G' => 14,
+            'H' => 7, 'I' => 7, 'J' => 7, 'K' => 7,
         ];
     }
 
@@ -99,8 +100,8 @@ class RawKehadiranExport implements FromArray, WithColumnWidths, WithCustomValue
                     ],
                 ]);
 
-                $sheet->getStyle('A1:'.self::LAST_COL.'2')->getFont()->setBold(true);
-                $sheet->getStyle('A2:'.self::LAST_COL.'2')
+                $sheet->getStyle('A1:'.self::LAST_COL.'1')->getFont()->setBold(true);
+                $sheet->getStyle('A1:'.self::LAST_COL.'2')
                     ->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)
                     ->setVertical(Alignment::VERTICAL_CENTER);

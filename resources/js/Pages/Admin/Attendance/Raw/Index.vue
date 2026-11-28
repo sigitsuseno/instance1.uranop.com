@@ -120,6 +120,7 @@
 import { ref, onMounted } from 'vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import { useApi } from '../../../../composables/useApi'
+import { filenameFromContentDisposition } from '../../../../utils/contentDisposition'
 
 const { get } = useApi()
 
@@ -199,8 +200,7 @@ async function handleExport() {
     if (!response.ok) throw new Error('Gagal export')
 
     const disposition = response.headers.get('content-disposition') || ''
-    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i)
-    const filename = match ? decodeURIComponent(match[1]) : 'Raw Kehadiran.xlsx'
+    const filename = filenameFromContentDisposition(disposition, 'Raw Kehadiran.xlsx')
 
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)

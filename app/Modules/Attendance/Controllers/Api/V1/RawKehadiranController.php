@@ -54,7 +54,7 @@ class RawKehadiranController extends Controller
 
         return Excel::download(
             new RawKehadiranExport($rows, $label),
-            "Raw Kehadiran {$label}.xlsx"
+            "Raw Kehadiran {$period->name}.xlsx"
         );
     }
 
