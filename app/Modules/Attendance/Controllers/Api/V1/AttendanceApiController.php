@@ -829,6 +829,36 @@ class AttendanceApiController extends Controller
             $filename
         );
     }
+
+    /**
+     * GET /api/v1/attendance/prepare/overtime-roster-eo/export
+     * Export roster absensi + overtime per tanggal dari employee_overtime.
+     */
+    public function employeeOvertimeRosterExport(Request $request)
+    {
+        $periodId = $request->input('period_id');
+
+        if (! $periodId) {
+            $periodId = \App\Modules\Attendance\Models\EmployeeOvertime::query()
+                ->whereNotNull('pay_periode_id')
+                ->orderByDesc('pay_periode_id')
+                ->value('pay_periode_id');
+        }
+
+        abort_if(! $periodId, 404, 'Tidak ada data lembur untuk diexport.');
+
+        $data = app(\App\Modules\Attendance\Services\EmployeeOvertimeRosterService::class)
+            ->build((int) $periodId);
+
+        return Excel::download(
+            new \App\Modules\Attendance\Exports\EmployeeOvertimeRosterExport(
+                $data['rows'],
+                $data['dates'],
+                $data['period_label']
+            ),
+            $data['filename']
+        );
+    }
     // =================================================================
 
     /**

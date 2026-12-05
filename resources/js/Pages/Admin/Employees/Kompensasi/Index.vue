@@ -17,49 +17,22 @@ const contracts = ref([])
 const period = ref({ start: '', end: '', label: '' })
 
 const now = new Date()
-let initMonth = now.getMonth() + 1
-let initYear = now.getFullYear()
-
-// Jika tanggal hari ini >= 25, maka kita sudah masuk payroll bulan depannya
-if (now.getDate() >= 25) {
-    initMonth += 1
-    if (initMonth > 12) {
-        initMonth = 1
-        initYear += 1
-    }
-}
-
-const selectedMonth = ref(initMonth)
-const selectedYear = ref(initYear)
 
 // Hanya tampilkan kontrak terakhir (is_latest = true) secara default
 const onlyLatest = ref(true)
 
-// Generate available months for filter
-const availableMonths = computed(() => {
-    const months = []
-    // Hardcode dari Desember 2025 hingga Januari 2027
-    let currentYear = 2025
-    let currentMonth = 11 // Desember (0-indexed)
+// Daftar periode diambil dari tabel pay_periods lewat API
+const periods = ref([])
 
-    while (currentYear < 2027 || (currentYear === 2027 && currentMonth === 0)) {
-        const d = new Date(currentYear, currentMonth, 1)
-        months.push({
-            value: d.getMonth() + 1,
-            year: d.getFullYear(),
-            label: d.toLocaleString('id-ID', { month: 'long', year: 'numeric' })
-        })
+const periodOptions = computed(() =>
+    periods.value.map(p => ({
+        value: `${p.period_year}-${String(p.period_month).padStart(2, '0')}`,
+        label: p.name,
+    }))
+)
 
-        currentMonth++
-        if (currentMonth > 11) {
-            currentMonth = 0
-            currentYear++
-        }
-    }
-    return months
-})
-
-const selectedMonthYear = ref(`${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`)
+// Fallback bulan berjalan; diganti periode yang memuat hari ini setelah fetchPeriods()
+const selectedMonthYear = ref(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
 
 // Group Modal State
 const showGroupModal = ref(false)
@@ -117,6 +90,29 @@ const compGroups = computed(() => {
 })
 
 // ========== API CALLS ==========
+async function fetchPeriods() {
+    try {
+        const res = await get('/api/v1/employees/compensation/periods')
+        periods.value = res.data || []
+
+        if (periods.value.length) {
+            const todayStr = [
+                now.getFullYear(),
+                String(now.getMonth() + 1).padStart(2, '0'),
+                String(now.getDate()).padStart(2, '0'),
+            ].join('-')
+
+            const current = periods.value.find(p =>
+                p.start_date && p.end_date && p.start_date <= todayStr && todayStr <= p.end_date
+            ) || periods.value[periods.value.length - 1]
+
+            selectedMonthYear.value = `${current.period_year}-${String(current.period_month).padStart(2, '0')}`
+        }
+    } catch (e) {
+        notification.addNotification(e.message || 'Gagal memuat daftar periode.', 'error')
+    }
+}
+
 async function fetchData() {
     loading.value = true
     try {
@@ -500,7 +496,8 @@ const chunkArray = (arr, size) => {
 }
 
 // ========== INIT ==========
-onMounted(() => {
+onMounted(async () => {
+    await fetchPeriods()
     fetchData()
 })
 </script>
@@ -555,9 +552,9 @@ onMounted(() => {
                 <div class="w-48 relative">
                     <select v-model="selectedMonthYear" @change="applyFilter"
                         class="w-full pl-3 pr-8 h-10 rounded-md bg-(--bg-elevated) border border-(--border-soft) text-(--text-main) focus:ring-2 focus:ring-(--primary-glow) focus:border-(--primary) outline-none transition-all text-sm appearance-none cursor-pointer">
-                        <option v-for="m in availableMonths" :key="m.year + '-' + m.value"
-                            :value="m.year + '-' + String(m.value).padStart(2, '0')">
-                            {{ m.label }}
+                        <option v-for="p in periodOptions" :key="p.value"
+                            :value="p.value">
+                            {{ p.label }}
                         </option>
                     </select>
                     <div

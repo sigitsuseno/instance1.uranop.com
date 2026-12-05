@@ -5,6 +5,7 @@ namespace App\Modules\Employee\Controllers\Api\V1\Compensation;
 use App\Http\Controllers\Controller;
 use App\Modules\Employee\Models\EmployeeContract;
 use App\Modules\Organization\Models\Company;
+use App\Modules\Payroll\Models\PayPeriod;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,6 +13,32 @@ use Illuminate\Support\Facades\Auth;
 
 class CompensationApiController extends Controller
 {
+    /**
+     * GET /api/v1/employees/compensation/periods
+     *
+     * Daftar periode untuk dropdown di halaman Kompensasi, diambil langsung
+     * dari tabel pay_periods supaya periode baru otomatis muncul.
+     */
+    public function periods(): JsonResponse
+    {
+        $periods = PayPeriod::query()
+            ->orderBy('start_date')
+            ->get(['id', 'name', 'period_year', 'period_month', 'start_date', 'end_date', 'is_split', 'status'])
+            ->map(fn (PayPeriod $period) => [
+                'id' => $period->id,
+                'name' => $period->name,
+                'period_year' => $period->period_year,
+                'period_month' => $period->period_month,
+                'value' => sprintf('%d-%02d', $period->period_year, $period->period_month),
+                'start_date' => $period->start_date?->format('Y-m-d'),
+                'end_date' => $period->end_date?->format('Y-m-d'),
+                'is_split' => $period->is_split,
+                'status' => $period->status,
+            ]);
+
+        return response()->json(['data' => $periods]);
+    }
+
     /**
      * GET /api/v1/employees/compensation
      */

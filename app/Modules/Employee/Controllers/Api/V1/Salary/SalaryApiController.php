@@ -90,6 +90,25 @@ class SalaryApiController extends Controller
         return \App\Modules\Employee\Resources\EmployeeSalaryResource::collection($salaries)->response();
     }
 
+    /**
+     * GET /api/v1/employees/salaries/export
+     * Export riwayat gaji karyawan ke Excel sesuai filter yang aktif.
+     */
+    public function export(Request $request)
+    {
+        $filters = $request->only([
+            'search',
+            'employee_id',
+            'change_type',
+            'is_active',
+        ]);
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Modules\Employee\Exports\EmployeeSalaryExport($filters),
+            'data_gaji_karyawan_' . date('Y-m-d_His') . '.xlsx'
+        );
+    }
+
     public function globalStore(Request $request): JsonResponse
     {
         $data = $request->validate([

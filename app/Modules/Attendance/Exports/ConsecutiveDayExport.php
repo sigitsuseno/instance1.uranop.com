@@ -52,7 +52,7 @@ class ConsecutiveDayExport implements FromArray, WithHeadings, WithMapping, With
 
         return [
             $this->rowNumber,
-            $emp['employee_code'] ?? $emp['nip'] ?? $row['employee_code'] ?? '-',
+            $emp['nip'] ?? $row['nip'] ?? '-',
             $emp['name'] ?? '-',
             ($row['type'] ?? '') === 'absent' ? 'Absen' : 'Hadir',
             $row['start_date'] ?? '-',

@@ -15,6 +15,7 @@ const permission = usePermissionStore()
 const { get, destroy: apiDelete } = useApi()
 
 const loading = ref(false)
+const exporting = ref(false)
 const salaries = ref([])
 const pagination = ref({ current_page: 1, last_page: 1, per_page: 15, total: 0 })
 
@@ -56,6 +57,45 @@ function resetFilters() {
 function handlePageChange(page) {
   currentPage.value = page
   fetchSalaries()
+}
+
+async function exportData() {
+  exporting.value = true
+  try {
+    const params = new URLSearchParams()
+    if (searchQuery.value) params.set('search', searchQuery.value)
+    if (filterChangeType.value) params.set('change_type', filterChangeType.value)
+    if (filterActive.value !== '') params.set('is_active', filterActive.value)
+
+    const token = localStorage.getItem('token') || ''
+    const headers = {}
+    if (token) headers['Authorization'] = `Bearer ${token}`
+
+    notification.addNotification('Memproses export data gaji...', 'info')
+
+    const response = await fetch(`/api/v1/employees/salaries/export?${params.toString()}`, { headers })
+
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Sesi login berakhir. Silakan login ulang.')
+      throw new Error(`Gagal export data gaji (HTTP ${response.status}).`)
+    }
+
+    const blob = await response.blob()
+    const url = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `Data_Gaji_Karyawan_${new Date().toISOString().split('T')[0]}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    window.URL.revokeObjectURL(url)
+    document.body.removeChild(link)
+
+    notification.addNotification('Export data gaji berhasil', 'success')
+  } catch (e) {
+    notification.addNotification(e?.message || 'Gagal export data gaji', 'error')
+  } finally {
+    exporting.value = false
+  }
 }
 
 function viewSalary(id) {
@@ -139,6 +179,10 @@ onMounted(() => {
         </div>
       </div>
       <div class="flex items-center gap-3">
+        <BaseButton v-if="permission.can('export employees')" variant="secondary" class="bg-emerald-50 text-emerald-600 hover:bg-emerald-100 border-emerald-200 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 dark:border-emerald-500/30" :loading="exporting" @click="exportData">
+          <template #icon-left><i class="bx bx-export text-lg"></i></template>
+          Export
+        </BaseButton>
         <BaseButton v-if="permission.can('import employees')" variant="secondary" @click="$router.push('/admin/employees/salaries/import')">
           <template #icon-left><i class="bx bx-import text-lg"></i></template>
           Import

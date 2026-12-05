@@ -37,6 +37,8 @@ Route::prefix('v1')->middleware(['auth:sanctum'])->group(function () {
         // Global Salaries
         Route::prefix('salaries')->group(function () {
             Route::get('/', [\App\Modules\Employee\Controllers\Api\V1\Salary\SalaryApiController::class, 'globalIndex'])->name('employees.salaries.global.index');
+            // Harus SEBELUM /{salary} agar "export" tidak dibaca sebagai id.
+            Route::get('/export', [SalaryApiController::class, 'export'])->name('employees.salaries.global.export');
             Route::post('/', [\App\Modules\Employee\Controllers\Api\V1\Salary\SalaryApiController::class, 'globalStore'])->name('employees.salaries.global.store');
             Route::post('/import', [\App\Modules\Employee\Controllers\Api\V1\Salary\SalaryApiController::class, 'import'])->name('employees.salaries.global.import');
             Route::get('/{salary}', [\App\Modules\Employee\Controllers\Api\V1\Salary\SalaryApiController::class, 'globalShow'])->name('employees.salaries.global.show');
@@ -46,6 +48,7 @@ Route::prefix('v1')->middleware(['auth:sanctum'])->group(function () {
 
         // Compensation
         Route::prefix('compensation')->group(function () {
+            Route::get('/periods', [\App\Modules\Employee\Controllers\Api\V1\Compensation\CompensationApiController::class, 'periods'])->name('employees.compensation.periods');
             Route::get('/', [\App\Modules\Employee\Controllers\Api\V1\Compensation\CompensationApiController::class, 'index'])->name('employees.compensation.index');
             Route::get('/export-groups', [\App\Modules\Employee\Controllers\Api\V1\Compensation\CompensationApiController::class, 'exportGroups'])->name('employees.compensation.export-groups');
             Route::get('/export', [\App\Modules\Employee\Controllers\Api\V1\Compensation\CompensationApiController::class, 'export'])->name('employees.compensation.export');
