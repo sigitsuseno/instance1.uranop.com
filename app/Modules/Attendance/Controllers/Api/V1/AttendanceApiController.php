@@ -748,6 +748,124 @@ class AttendanceApiController extends Controller
     }
 
     /**
+     * GET /api/v1/attendance/prepare/overtime-detail/export-all
+     * Export detail absensi seluruh karyawan (roster periode, tanpa GRP-JKT)
+     * mengikuti format Absensi_Detail_November_2026.xlsx.
+     */
+    public function prepareOvertimeDetailAllExport(Request $request)
+    {
+        $startDate = $request->input('start_date', Carbon::now()->startOfMonth()->toDateString());
+        $endDate   = $request->input('end_date', Carbon::now()->endOfMonth()->toDateString());
+
+        $employeeIds = \App\Modules\Schedule\Models\EmployeeShiftRoster::whereBetween('date', [$startDate, $endDate])
+            ->distinct()
+            ->pluck('employee_id');
+
+        $employees = \App\Modules\Employee\Models\Employee::whereIn('id', $employeeIds)
+            ->whereDoesntHave('groups', fn ($query) => $query->where('reference_code', 'GRP-JKT'))
+            ->orderBy('employee_code')
+            ->get(['id', 'employee_code', 'name']);
+
+        $prepares = AttendancePrepare::whereIn('employee_id', $employees->pluck('id'))
+            ->whereBetween('date', [$startDate, $endDate])
+            ->get()
+            ->keyBy(fn ($row) => $row->employee_id . '|' . $row->date->toDateString());
+
+        $dates = [];
+        $cursor = Carbon::parse($startDate)->startOfDay();
+        $end = Carbon::parse($endDate)->startOfDay();
+        while ($cursor->lte($end)) {
+            $dates[] = $cursor->toDateString();
+            $cursor->addDay();
+        }
+
+        $rows = [];
+        $employeeCount = $employees->count();
+        $employeeIndex = 0;
+
+        foreach ($employees as $employee) {
+            $employeeIndex++;
+
+            $rows[] = ['NIP', 'Nama', 'Hari / Tanggal', 'Actual In', 'Actual Out', 'Lembur', null];
+
+            $totalOvertime = 0;
+            $totalOvertimeCount = 0;
+
+            foreach ($dates as $date) {
+                $prepare = $prepares->get($employee->id . '|' . $date);
+                [$actualIn, $actualOut] = $this->absensiDetailCells($prepare);
+
+                $overtime = (int) ($prepare?->overtime ?? 0);
+                $overtimeCount = (int) ($prepare?->overtime_count ?? 0);
+                $totalOvertime += $overtime;
+                $totalOvertimeCount += $overtimeCount;
+
+                $rows[] = [
+                    $employee->employee_code,
+                    $employee->name,
+                    Carbon::parse($date)->format('D, d M Y'),
+                    $actualIn,
+                    $actualOut,
+                    \App\Modules\Attendance\Exports\AbsensiDetailExport::formatHours($overtime),
+                    \App\Modules\Attendance\Exports\AbsensiDetailExport::formatHours($overtimeCount),
+                ];
+            }
+
+            $rows[] = [
+                'TOTAL',
+                null,
+                null,
+                null,
+                null,
+                \App\Modules\Attendance\Exports\AbsensiDetailExport::formatHours($totalOvertime, false),
+                \App\Modules\Attendance\Exports\AbsensiDetailExport::formatHours($totalOvertimeCount, false),
+            ];
+
+            // Jarak 2 baris kosong sebelum blok karyawan berikutnya.
+            if ($employeeIndex < $employeeCount) {
+                $rows[] = ['', '', '', '', '', '', ''];
+                $rows[] = ['', '', '', '', '', '', ''];
+            }
+        }
+
+        $filename = 'Absensi_Detail_' . Carbon::parse($startDate)->format('Ymd') . '_' . Carbon::parse($endDate)->format('Ymd') . '.xlsx';
+
+        return Excel::download(
+            new \App\Modules\Attendance\Exports\AbsensiDetailExport($rows),
+            $filename
+        );
+    }
+
+    /**
+     * Isi kolom Actual In / Actual Out untuk export Absensi Detail.
+     */
+    private function absensiDetailCells(?AttendancePrepare $prepare): array
+    {
+        if (! $prepare) {
+            return ['Alfa', 'Alfa'];
+        }
+
+        if ($prepare->status === 'hadir') {
+            return [
+                $prepare->check_in?->format('H:i') ?? '-',
+                $prepare->check_out?->format('H:i') ?? '-',
+            ];
+        }
+
+        $label = match (true) {
+            $prepare->status === 'off'    => 'Off',
+            $prepare->status === 'libur'  => 'Libur',
+            $prepare->status === 'absent' => 'Alfa',
+            $prepare->status === 'skt'    => 'Sakit',
+            str_starts_with((string) $prepare->status, 'c') => 'Cuti',
+            str_starts_with((string) $prepare->status, 'i') => 'Izin',
+            default => ucfirst((string) $prepare->status),
+        };
+
+        return [$label, $label];
+    }
+
+    /**
      * GET /api/v1/attendance/prepare/overtime-roster/export
      * Export roster absensi + overtime per tanggal (dynamic columns).
      */

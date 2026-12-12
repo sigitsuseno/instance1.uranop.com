@@ -41,7 +41,7 @@
               Selanjutnya <i class="bx bx-chevron-right"></i>
           </div>
 
-          <button 
+          <button
               @click="handleExport"
               :disabled="isExporting"
               class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center gap-2 shadow-sm text-sm font-medium ml-2 disabled:opacity-50"
@@ -49,6 +49,16 @@
               <i class="bx bx-file" v-if="!isExporting"></i>
               <i class="bx bx-loader-alt bx-spin" v-else></i>
               Export
+          </button>
+
+          <button
+              @click="handleExportAll"
+              :disabled="isExportingAll"
+              class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center gap-2 shadow-sm text-sm font-medium disabled:opacity-50"
+          >
+              <i class="bx bx-file" v-if="!isExportingAll"></i>
+              <i class="bx bx-loader-alt bx-spin" v-else></i>
+              Export Semua
           </button>
       </div>
     </div>
@@ -144,6 +154,7 @@ const route = useRoute()
 
 const isLoading = ref(true)
 const isExporting = ref(false)
+const isExportingAll = ref(false)
 const employee = ref(null)
 const days = ref([])
 const navigation = ref({ prev_id: null, next_id: null })
@@ -269,35 +280,62 @@ async function fetchData() {
   }
 }
 
-async function handleExport() {
-  isExporting.value = true
-  try {
-    const token = localStorage.getItem('token')
-    const params = new URLSearchParams({ 
-      employee_id: employeeId.value,
-      start_date: startDate.value,
-      end_date: endDate.value
-    })
+function downloadFromApi(path, filename) {
+  const token = localStorage.getItem('token')
 
-    const response = await fetch(`/api/v1/attendance/prepare/overtime-detail/export?${params}`, {
-      headers: { 'Authorization': `Bearer ${token}` },
-    })
-
+  return fetch(path, {
+    headers: { 'Authorization': `Bearer ${token}` },
+  }).then(async (response) => {
     if (!response.ok) throw new Error('Gagal export data')
 
     const blob = await response.blob()
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.setAttribute('download', `Detail_Lembur_${employee.value?.name || 'Karyawan'}_${startDate.value}_${endDate.value}.xlsx`)
+    link.setAttribute('download', filename)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
+  })
+}
+
+async function handleExport() {
+  isExporting.value = true
+  try {
+    const params = new URLSearchParams({
+      employee_id: employeeId.value,
+      start_date: startDate.value,
+      end_date: endDate.value
+    })
+
+    await downloadFromApi(
+      `/api/v1/attendance/prepare/overtime-detail/export?${params}`,
+      `Detail_Lembur_${employee.value?.name || 'Karyawan'}_${startDate.value}_${endDate.value}.xlsx`
+    )
   } catch (e) {
     alert('Gagal export Excel: ' + e.message)
   } finally {
     isExporting.value = false
+  }
+}
+
+async function handleExportAll() {
+  isExportingAll.value = true
+  try {
+    const params = new URLSearchParams({
+      start_date: startDate.value,
+      end_date: endDate.value
+    })
+
+    await downloadFromApi(
+      `/api/v1/attendance/prepare/overtime-detail/export-all?${params}`,
+      `Absensi_Detail_${startDate.value}_${endDate.value}.xlsx`
+    )
+  } catch (e) {
+    alert('Gagal export Excel: ' + e.message)
+  } finally {
+    isExportingAll.value = false
   }
 }
 
