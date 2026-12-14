@@ -97,6 +97,7 @@ class LeaveRecapExport implements FromArray, WithColumnWidths, WithEvents, WithT
                 $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(18);
                 $sheet->getStyle('A2')->getFont()->setName('Arial')->setBold(true)->setSize(11);
                 $sheet->getStyle('F1:F3')->getFont()->setName('Arial')->setBold(true)->setSize(8);
+                $sheet->getStyle('E4')->getNumberFormat()->setFormatCode('DD/MM/YYYY');
                 $sheet->getStyle('P1')->getFont()->setBold(true)->setSize(14);
                 $sheet->getStyle('P1')->getAlignment()
                     ->setHorizontal(Alignment::HORIZONTAL_CENTER)

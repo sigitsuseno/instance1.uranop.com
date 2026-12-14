@@ -93,6 +93,19 @@ class LeaveRecapServiceTest extends TestCase
             'days_requested' => $days,
             'status' => $status,
         ]);
+
+        // Produksi memotong amount pada record saldo saat cuti tahunan disetujui
+        // (LeaveRequestService::decrementBalance), jadi fixture harus sama.
+        if ($status === 'approved' && $code === 'CT') {
+            $record = EmployeeLeave::where('employee_id', $employee->id)
+                ->where('leave_type_id', $this->types['CT']->id)
+                ->where('leave_period_id', $this->period->id)
+                ->first();
+
+            if ($record) {
+                $record->update(['amount' => max(0, (float) $record->amount - $days)]);
+            }
+        }
     }
 
     private function rowFor(array $data, string $name): array

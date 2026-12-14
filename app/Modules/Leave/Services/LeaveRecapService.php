@@ -64,12 +64,13 @@ class LeaveRecapService
             ->where('is_active', true)
             ->get();
 
-        $quotas = $ctTypeId
+        // `amount` pada record CT adalah SISA saldo berjalan (approval memotong
+        // record ini — LeaveRequestService::decrementBalance), bukan kuota.
+        $balances = $ctTypeId
             ? EmployeeLeave::where('leave_period_id', $period->id)
                 ->where('leave_type_id', $ctTypeId)
-                ->where('transaction_type', 'increment')
                 ->groupBy('employee_id')
-                ->selectRaw('employee_id, SUM(amount) as total')
+                ->selectRaw("employee_id, SUM(CASE WHEN transaction_type = 'increment' THEN amount ELSE -amount END) as total")
                 ->pluck('total', 'employee_id')
             : collect();
 
@@ -104,8 +105,9 @@ class LeaveRecapService
 
         foreach ($employees as $employee) {
             $label = $this->sectionFor($employee->groups->pluck('reference_code')->all());
-            $quota = (float) ($quotas[$employee->id] ?? 0);
+            $balance = max(0, (float) ($balances[$employee->id] ?? 0));
             $used = (float) ($usedByEmployee[$employee->id] ?? 0);
+            $quota = $balance + $used;
 
             $monthly = [];
             foreach ($monthKeys as $key) {
@@ -128,7 +130,7 @@ class LeaveRecapService
                     ? (int) floor($joinDate->diffInMonths($printDate))
                     : null,
                 'quota' => $quota,
-                'balance' => max(0, $quota - $used),
+                'balance' => $balance,
                 'monthly' => $monthly,
                 'pp' => $pp,
                 '_sort_join' => $joinDate?->timestamp,

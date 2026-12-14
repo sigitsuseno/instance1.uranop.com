@@ -11,6 +11,7 @@ use App\Modules\Leave\Models\LeaveRequest;
 use App\Modules\Leave\Models\LeaveType;
 use App\Modules\Organization\Models\Company;
 use App\Modules\Settings\Models\EmployeeGroup;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -105,6 +106,19 @@ class LeaveRecapExportTest extends TestCase
             'days_requested' => $days,
             'status' => $status,
         ]);
+
+        // Produksi memotong amount pada record saldo saat cuti tahunan disetujui
+        // (LeaveRequestService::decrementBalance), jadi fixture harus sama.
+        if ($status === 'approved' && $code === 'CT') {
+            $record = EmployeeLeave::where('employee_id', $employee->id)
+                ->where('leave_type_id', $this->types['CT']->id)
+                ->where('leave_period_id', $this->period->id)
+                ->first();
+
+            if ($record) {
+                $record->update(['amount' => max(0, (float) $record->amount - $days)]);
+            }
+        }
     }
 
     public function test_export_menghasilkan_berkas_sesuai_sample(): void
@@ -184,5 +198,25 @@ class LeaveRecapExportTest extends TestCase
     public function test_export_menolak_tanpa_login(): void
     {
         $this->getJson('/api/v1/leave/export/recap?leave_period_id=1')->assertUnauthorized();
+    }
+
+    public function test_export_menulis_tanggal_cetak_berformat(): void
+    {
+        Carbon::setTestNow('2026-12-13 10:00:00');
+        $this->employee('TANGGAL', '2020-01-01', ['GRP-PS1']);
+
+        $response = $this->actingAs($this->user(), 'sanctum')
+            ->get('/api/v1/leave/export/recap?leave_period_id='.$this->period->id);
+
+        $response->assertOk();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
+
+        $this->assertSame('13/12/2026', $sheet->getCell('E4')->getFormattedValue());
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 }
