@@ -11,11 +11,14 @@ use App\Modules\Leave\Models\LeavePolicy;
 use App\Modules\Leave\Models\LeaveChangeRequest;
 use App\Modules\Employee\Models\Employee;
 use App\Modules\Leave\Services\LeaveRequestService;
+use App\Modules\Leave\Services\LeaveRecapService;
 use App\Modules\Leave\Exports\LeaveRequestsExport;
 use App\Modules\Leave\Exports\LeaveBalancesExport;
+use App\Modules\Leave\Exports\LeaveRecapExport;
 use App\Modules\Organization\Models\Company;
 use App\Modules\Payroll\Models\PayPeriod;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -1084,6 +1087,24 @@ class LeaveApiController extends Controller
 
         $filename = 'Saldo_Cuti' . ($periodName ? '_' . str_replace(' ', '_', $periodName) : '') . '.xlsx';
         return Excel::download(new LeaveBalancesExport($balances, $periodName), $filename);
+    }
+
+    /**
+     * Export rekap cuti bulanan untuk satu periode cuti.
+     * GET /api/v1/leave/export/recap?leave_period_id=…
+     */
+    public function exportRecap(Request $request, LeaveRecapService $recapService)
+    {
+        $validated = $request->validate([
+            'leave_period_id' => 'required|exists:leave_periods,id',
+        ]);
+
+        $period = LeavePeriod::findOrFail($validated['leave_period_id']);
+        $data = $recapService->build($period, Carbon::today());
+
+        $filename = 'Rekap_Cuti_'.str_replace([' ', '/'], '_', $period->name).'.xlsx';
+
+        return Excel::download(new LeaveRecapExport($data), $filename);
     }
 
     /**

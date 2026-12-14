@@ -5,7 +5,7 @@
         <h1 class="text-2xl font-bold text-(--text-main)">Rekap Cuti</h1>
         <p class="text-sm text-(--text-muted) mt-1">Rekapitulasi saldo cuti dan penutupan periode.</p>
       </div>
-      <div class="w-72 flex items-center gap-2">
+      <div class="w-[30rem] max-w-full flex items-center gap-2">
         <label class="text-sm font-medium text-(--text-main) shrink-0">Periode:</label>
         <select
           v-model="selectedPeriodId"
@@ -18,6 +18,16 @@
             {{ period.name }} ({{ period.status }})
           </option>
         </select>
+        <BaseButton
+          variant="success"
+          :loading="exporting"
+          :disabled="!selectedPeriodId"
+          class="shrink-0"
+          @click="exportRecapExcel"
+        >
+          <template #icon-left><i class="bx bx-download text-base"></i></template>
+          Export Excel
+        </BaseButton>
       </div>
     </div>
 
@@ -110,6 +120,7 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue'
 import DataTable from '../../../Components/Table/DataTable.vue'
 import { useApi } from '../../../composables/useApi'
 import { useNotification } from '../../../composables/useNotification'
+import { filenameFromContentDisposition } from '../../../utils/contentDisposition'
 
 const api = useApi()
 const notify = useNotification()
@@ -120,6 +131,7 @@ const balances = ref([])
 const loadingPeriods = ref(false)
 const loading = ref(false)
 const recapping = ref(false)
+const exporting = ref(false)
 const showConfirmRecap = ref(false)
 
 const headers = [
@@ -181,6 +193,41 @@ async function fetchBalances() {
     notify.error('Gagal memuat daftar saldo cuti.')
   } finally {
     loading.value = false
+  }
+}
+
+async function exportRecapExcel() {
+  if (!selectedPeriodId.value) {
+    notify.error('Pilih periode terlebih dahulu.')
+    return
+  }
+
+  exporting.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const response = await fetch(
+      `/api/v1/leave/export/recap?leave_period_id=${selectedPeriodId.value}`,
+      { headers: { 'Authorization': `Bearer ${token}` } }
+    )
+    if (!response.ok) throw new Error('Gagal export')
+
+    const filename = filenameFromContentDisposition(
+      response.headers.get('content-disposition') || '',
+      'Rekap Cuti.xlsx'
+    )
+    const blob = await response.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', filename)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    notify.error('Gagal export Excel: ' + e.message)
+  } finally {
+    exporting.value = false
   }
 }
 
