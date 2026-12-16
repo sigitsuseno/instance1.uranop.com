@@ -135,7 +135,7 @@ class AttendanceReportController extends Controller
             ->activeInPeriod($startDate, $endDate)
             ->when(! empty($groups), fn($q) => $q->whereHas('groups', fn($gq) => $gq->whereIn('reference_code', $groups)))
             ->with(['groups'])
-            ->orderBy('name')
+            ->orderBy('employee_code')
             ->get();
 
         // ── 6. Query hari libur
@@ -238,8 +238,11 @@ class AttendanceReportController extends Controller
                 ];
             });
 
-            // Gabungkan records reguler + titipan
-            $records = $records->concat($titipanRecords);
+            // Gabungkan records reguler + titipan, lalu urutkan per employee_code
+            // (termasuk titipan) supaya tiap section di UI dan export terurut sama.
+            $records = $records->concat($titipanRecords)
+                ->sortBy(fn ($r) => (string) $r['employee_code'], SORT_STRING)
+                ->values();
         }
 
         return [
