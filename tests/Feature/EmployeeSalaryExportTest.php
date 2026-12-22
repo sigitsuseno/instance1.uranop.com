@@ -15,9 +15,10 @@ use Tests\TestCase;
 /**
  * Export gaji karyawan di /admin/employees/salaries.
  *
- * Yang dijaga: berkasnya .xlsx, header persis sembilan kolom template HR, dan
- * nilainya terpetakan ke kolom yang benar (Tunjangan Skill ← tunjangan,
- * Insentive selalu 0 karena belum ada kolomnya).
+ * Yang dijaga: berkasnya .xlsx dengan bentuk sample_data/template_gaji.xlsx —
+ * judul "Gaji Karyawan" di baris 1 (merge A1:H1), header delapan kolom di
+ * baris 2, data mulai baris 3, dan nilainya terpetakan ke kolom yang benar
+ * (TUNJANGAN ← tunjangan, INSENTIF selalu 0 karena belum ada kolomnya).
  */
 class EmployeeSalaryExportTest extends TestCase
 {
@@ -62,7 +63,7 @@ class EmployeeSalaryExportTest extends TestCase
         ], $attributes));
     }
 
-    public function test_export_menghasilkan_berkas_xlsx_dengan_sembilan_kolom_template(): void
+    public function test_export_menghasilkan_berkas_xlsx_sesuai_template_gaji(): void
     {
         $employee = $this->employee('Budi Santoso', '0012345');
         $this->salary($employee);
@@ -75,33 +76,36 @@ class EmployeeSalaryExportTest extends TestCase
 
         $sheet = IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
 
+        $this->assertSame('Gaji Karyawan', $sheet->getTitle());
+        $this->assertSame('Gaji Karyawan', $sheet->getCell('A1')->getValue());
+        $this->assertContains('A1:H1', array_map('strval', $sheet->getMergeCells()));
+
         $this->assertSame([
             'NIP',
-            'Gaji Pokok',
-            'Tunjangan Skill',
-            'Insentive',
-            'Premi',
-            'Tanggal Efektif',
-            'Tanggal Akhir',
-            'Nomer Surat',
-            'Alasan',
-        ], $sheet->rangeToArray('A1:I1')[0]);
+            'NAMA',
+            'GAJI POKOK',
+            'TUNJANGAN',
+            'PREMI',
+            'INSENTIF',
+            'TANGGAL EFEKTIF',
+            'END_DATE',
+        ], $sheet->rangeToArray('A2:H2')[0]);
 
         // NIP berawalan nol harus tetap teks.
-        $this->assertSame('0012345', $sheet->getCell('A2')->getValue());
-        $this->assertSame('Budi Santoso', $employee->name);
+        $this->assertSame('0012345', $sheet->getCell('A3')->getValue());
+        $this->assertSame('Budi Santoso', $sheet->getCell('B3')->getValue());
 
-        $this->assertEquals(3_000_000, $sheet->getCell('B2')->getValue());
-        $this->assertEquals(150_000, $sheet->getCell('C2')->getValue());
-        $this->assertNotNull($sheet->getCell('D2')->getValue());
-        $this->assertEquals(0, $sheet->getCell('D2')->getValue());
-        $this->assertEquals(500_000, $sheet->getCell('E2')->getValue());
+        $this->assertEquals(3_000_000, $sheet->getCell('C3')->getValue());
+        $this->assertEquals(150_000, $sheet->getCell('D3')->getValue());
+        $this->assertEquals(500_000, $sheet->getCell('E3')->getValue());
+        $this->assertEquals(0, $sheet->getCell('F3')->getValue());
 
-        $this->assertSame('2026-10-01', ExcelDate::excelToDateTimeObject($sheet->getCell('F2')->getValue())->format('Y-m-d'));
-        $this->assertSame('2026-10-31', ExcelDate::excelToDateTimeObject($sheet->getCell('G2')->getValue())->format('Y-m-d'));
+        $this->assertSame('2026-10-01', ExcelDate::excelToDateTimeObject($sheet->getCell('G3')->getValue())->format('Y-m-d'));
+        $this->assertSame('2026-10-31', ExcelDate::excelToDateTimeObject($sheet->getCell('H3')->getValue())->format('Y-m-d'));
 
-        $this->assertSame('SE/01/X/2026', $sheet->getCell('H2')->getValue());
-        $this->assertSame('Penyesuaian tunjangan skill', $sheet->getCell('I2')->getValue());
+        $this->assertSame('dd-mm-yyyy', $sheet->getStyle('G3')->getNumberFormat()->getFormatCode());
+        $this->assertSame('dd-mm-yyyy', $sheet->getStyle('H3')->getNumberFormat()->getFormatCode());
+        $this->assertSame('#,##0', $sheet->getStyle('C3')->getNumberFormat()->getFormatCode());
     }
 
     public function test_filter_pencarian_dan_status_ikut_dipakai_saat_export(): void
@@ -119,8 +123,8 @@ class EmployeeSalaryExportTest extends TestCase
 
         $sheet = IOFactory::load($response->getFile()->getPathname())->getActiveSheet();
 
-        $this->assertSame(2, $sheet->getHighestRow());
-        $this->assertSame('0012345', $sheet->getCell('A2')->getValue());
+        $this->assertSame(3, $sheet->getHighestRow());
+        $this->assertSame('0012345', $sheet->getCell('A3')->getValue());
 
         $onlyInactive = $this->actingAs($this->user(), 'sanctum')
             ->get('/api/v1/employees/salaries/export?is_active=0');
@@ -128,8 +132,8 @@ class EmployeeSalaryExportTest extends TestCase
         $onlyInactive->assertOk();
         $sheetInactive = IOFactory::load($onlyInactive->getFile()->getPathname())->getActiveSheet();
 
-        $this->assertSame(2, $sheetInactive->getHighestRow());
-        $this->assertSame('0067890', $sheetInactive->getCell('A2')->getValue());
+        $this->assertSame(3, $sheetInactive->getHighestRow());
+        $this->assertSame('0067890', $sheetInactive->getCell('A3')->getValue());
     }
 
     public function test_export_menolak_pemanggil_tanpa_login(): void

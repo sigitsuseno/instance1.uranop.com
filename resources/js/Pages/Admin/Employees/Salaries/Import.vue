@@ -200,15 +200,16 @@ async function uploadFile() {
           </div>
           
           <ul class="text-sm text-(--text-muted) space-y-3 list-disc pl-4 mb-6">
-            <li>Pastikan format kolom Excel Anda sama dengan format yang diizinkan (NIP, Gaji Pokok, Tunjangan, Tunjangan Makan, Premi, Tanggal Efektif, Tanggal Akhir, Nomer Surat, Alasan).</li>
-            <li>Kolom <strong>NIP</strong> wajib diisi.</li>
+            <li>Gunakan format file <strong>template_gaji.xlsx</strong>: judul di baris 1, header di baris 2, data mulai baris 3.</li>
+            <li>Kolom: NIP, NAMA, GAJI POKOK, TUNJANGAN, PREMI, INSENTIF, TANGGAL EFEKTIF, END_DATE.</li>
+            <li>Kolom <strong>NIP</strong> wajib diisi dan harus cocok dengan NIP / Employee Code karyawan.</li>
             <li>Tanggal harus dalam format yang valid di Excel.</li>
-            <li>Data lama untuk Karyawan yang sama akan otomatis diset sebagai Tidak Aktif, sehingga data baru ini menjadi gaji yang Aktif (Penyesuaian).</li>
+            <li>Semua baris disimpan sebagai riwayat. Status aktif ditentukan otomatis dari tanggal: aktif jika TANGGAL EFEKTIF sudah lewat dan END_DATE belum lewat.</li>
           </ul>
 
           <p class="text-xs text-(--text-soft) mt-4 pt-4 border-t border-(--border-soft)">
             Contoh file yang bisa digunakan:<br>
-            SE_Februari.xlsx, SE_Januari.xlsx, dll.
+            template_gaji.xlsx
           </p>
         </BaseCard>
       </div>

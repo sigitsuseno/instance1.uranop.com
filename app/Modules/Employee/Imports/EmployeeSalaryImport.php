@@ -12,9 +12,25 @@ use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Throwable;
 
+/**
+ * Import riwayat gaji karyawan (/admin/employees/salaries/import).
+ *
+ * Format berkas mengikuti sample_data/template_gaji.xlsx:
+ *   Baris 1 : judul "Gaji Karyawan"
+ *   Baris 2 : NIP | NAMA | GAJI POKOK | TUNJANGAN | PREMI | INSENTIF |
+ *             TANGGAL EFEKTIF | END_DATE
+ *   Baris 3 : data
+ *
+ * Semua baris disimpan sebagai riwayat. Status aktif (is_active) ditentukan
+ * dari rentang tanggal terhadap hari ini: aktif jika effective_date <= hari ini
+ * dan end_date kosong atau >= hari ini.
+ */
 class EmployeeSalaryImport implements ToCollection, WithHeadingRow
 {
+    protected const HEADING_ROW = 2;
+
     protected array $stats = [
         'total' => 0,
         'success' => 0,
@@ -24,16 +40,22 @@ class EmployeeSalaryImport implements ToCollection, WithHeadingRow
     protected array $failed = [];
     protected array $employeeCache = [];
 
+    public function headingRow(): int
+    {
+        return self::HEADING_ROW;
+    }
+
     public function collection(Collection $rows)
     {
-        $this->stats['total'] = $rows->count();
+        $prepared = [];
 
         foreach ($rows as $index => $row) {
-            $rowNumber = $index + 2; // header di baris 1
+            $rowNumber = $index + self::HEADING_ROW + 1;
+            $data = $row instanceof Collection ? $row->toArray() : (array) $row;
 
             // Skip baris yang benar-benar kosong
             $isEmptyRow = true;
-            foreach ($row->toArray() as $value) {
+            foreach ($data as $value) {
                 if ($value !== null && trim((string) $value) !== '') {
                     $isEmptyRow = false;
                     break;
@@ -41,108 +63,196 @@ class EmployeeSalaryImport implements ToCollection, WithHeadingRow
             }
 
             if ($isEmptyRow) {
-                $this->stats['total']--;
                 continue;
             }
 
+            $this->stats['total']++;
+
             // Validasi NIP
-            $nip = trim((string) ($row['nip'] ?? ''));
-            if (empty($nip)) {
+            $nip = trim((string) ($data['nip'] ?? ''));
+            if ($nip === '') {
                 $this->stats['failed']++;
                 $this->failed[] = [
                     'row' => $rowNumber,
                     'nik' => '-',
-                    'errors' => ['NIP wajib diisi']
+                    'errors' => ['NIP wajib diisi'],
                 ];
                 continue;
             }
 
-            try {
-                if (!array_key_exists($nip, $this->employeeCache)) {
-                    $emp = Employee::where(function ($q) use ($nip) {
-                        $q->where('employee_code', $nip)
-                          ->orWhere('nik', $nip)
-                          ->orWhere('nip', $nip);
-                    })->first();
-                    
-                    if (!$emp) {
-                        Log::warning("Employee lookup failed for nip/employee_code: '{$nip}'");
-                    }
-                    
-                    $this->employeeCache[$nip] = $emp;
-                }
-                
-                $employee = $this->employeeCache[$nip];
+            $employee = $this->resolveEmployee($nip);
 
-                if (!$employee) {
-                    $this->stats['failed']++;
-                    $this->failed[] = [
-                        'row' => $rowNumber,
-                        'nik' => $nip,
-                        'errors' => ["Karyawan dengan NIP/Employee Code {$nip} tidak ditemukan"]
-                    ];
-                    continue;
-                }
-
-                $effectiveDate = $this->parseDate($row['tanggal_efektif'] ?? null);
-                $endDate = $this->parseDate($row['tanggal_akhir'] ?? null);
-
-                DB::beginTransaction();
-
-                // Get current basic salary before updating
-                $current = EmployeeSalary::where('employee_id', $employee->id)->where('is_active', true)->first();
-                $previousBasicSalary = $current?->base_salary ?? 0;
-
-                // Nonaktifkan semua histori sebelumnya (jika ini dianggap sebagai data aktif/terbaru)
-                EmployeeSalary::where('employee_id', $employee->id)->update(['is_active' => false]);
-
-                // Nilai-nilai gaji
-                $baseSalary = (float) ($row['gaji_pokok'] ?? 0);
-                $tunjangan = (float) ($row['tunjangan'] ?? 0);
-                $tunjanganMakan = (float) ($row['tunjangan_makan'] ?? 0);
-                $premi = (float) ($row['premi'] ?? 0);
-                $letterNumber = trim((string) ($row['nomer_surat'] ?? ''));
-                $reason = trim((string) ($row['alasan'] ?? ''));
-                
-                // Change type by default is adjustment or initial
-                $changeType = $current ? 'adjustment' : 'initial';
-                if ($current && $baseSalary > $current->base_salary) {
-                    $changeType = 'increase';
-                } elseif ($current && $baseSalary < $current->base_salary) {
-                    $changeType = 'decrease';
-                }
-
-                EmployeeSalary::create([
-                    'employee_id'           => $employee->id,
-                    'base_salary'           => $baseSalary,
-                    'tunjangan'             => $tunjangan,
-                    'allowance_meal'        => $tunjanganMakan,
-                    'premi'                 => $premi,
-                    'previous_basic_salary' => $previousBasicSalary,
-                    'effective_date'        => $effectiveDate ? $effectiveDate->format('Y-m-d') : null,
-                    'end_date'              => $endDate ? $endDate->format('Y-m-d') : null,
-                    'change_type'           => $changeType,
-                    'letter_number'         => $letterNumber,
-                    'reason'                => $reason,
-                    'is_active'             => true,
-                    'created_by'            => Auth::id(),
-                ]);
-
-                DB::commit();
-                $this->stats['success']++;
-            } catch (\Exception $e) {
-                DB::rollBack();
+            if (! $employee) {
                 $this->stats['failed']++;
                 $this->failed[] = [
                     'row' => $rowNumber,
-                    'nik' => $row['nip'] ?? '-',
-                    'errors' => [$e->getMessage()]
+                    'nik' => $nip,
+                    'errors' => ["Karyawan dengan NIP/Employee Code {$nip} tidak ditemukan"],
                 ];
+                continue;
+            }
+
+            $prepared[] = [
+                'row' => $rowNumber,
+                'nip' => $nip,
+                'employee' => $employee,
+                'base_salary' => (float) ($data['gaji_pokok'] ?? 0),
+                'tunjangan' => (float) ($data['tunjangan'] ?? $data['tunjangan_skill'] ?? 0),
+                'allowance_meal' => (float) ($data['tunjangan_makan'] ?? 0),
+                'premi' => (float) ($data['premi'] ?? 0),
+                'letter_number' => trim((string) ($data['nomer_surat'] ?? '')),
+                'reason' => trim((string) ($data['alasan'] ?? '')),
+                'effective_date' => $this->parseDate($data['tanggal_efektif'] ?? null),
+                'end_date' => $this->parseDate($data['end_date'] ?? $data['tanggal_akhir'] ?? null),
+            ];
+        }
+
+        $today = Carbon::today();
+
+        // Proses per karyawan, urut tanggal efektif, agar previous_basic_salary
+        // dan change_type dihitung dari riwayat sebelumnya yang benar.
+        $groups = collect($prepared)->groupBy(fn ($item) => $item['employee']->id);
+
+        foreach ($groups as $items) {
+            $ordered = $items->sortBy(function ($item) {
+                return $item['effective_date']?->timestamp ?? PHP_INT_MAX;
+            })->values();
+
+            $employee = $ordered->first()['employee'];
+            $created = 0;
+
+            try {
+                DB::beginTransaction();
+
+                foreach ($ordered as $item) {
+                    /** @var Carbon|null $effectiveDate */
+                    $effectiveDate = $item['effective_date'];
+                    /** @var Carbon|null $endDate */
+                    $endDate = $item['end_date'];
+
+                    $previous = $effectiveDate
+                        ? EmployeeSalary::where('employee_id', $employee->id)
+                            ->whereNotNull('effective_date')
+                            ->where('effective_date', '<', $effectiveDate->toDateString())
+                            ->orderByDesc('effective_date')
+                            ->orderByDesc('id')
+                            ->first()
+                        : null;
+
+                    $previousBasicSalary = $previous ? (float) $previous->base_salary : 0;
+                    $baseSalary = $item['base_salary'];
+
+                    if (! $previous) {
+                        $changeType = 'initial';
+                    } elseif ($baseSalary > $previousBasicSalary) {
+                        $changeType = 'increase';
+                    } elseif ($baseSalary < $previousBasicSalary) {
+                        $changeType = 'decrease';
+                    } else {
+                        $changeType = 'adjustment';
+                    }
+
+                    EmployeeSalary::create([
+                        'employee_id'           => $employee->id,
+                        'base_salary'           => $baseSalary,
+                        'tunjangan'             => $item['tunjangan'],
+                        'allowance_meal'        => $item['allowance_meal'],
+                        'premi'                 => $item['premi'],
+                        'previous_basic_salary' => $previousBasicSalary,
+                        'effective_date'        => $effectiveDate?->format('Y-m-d'),
+                        'end_date'              => $endDate?->format('Y-m-d'),
+                        'change_type'           => $changeType,
+                        'letter_number'         => $item['letter_number'],
+                        'reason'                => $item['reason'],
+                        'is_active'             => $this->isActiveOn($effectiveDate, $endDate, $today),
+                        'created_by'            => Auth::id(),
+                    ]);
+
+                    $created++;
+                }
+
+                // Samakan status aktif seluruh riwayat karyawan ini dengan
+                // rentang tanggalnya masing-masing.
+                $this->recomputeActive($employee->id, $today);
+
+                DB::commit();
+                $this->stats['success'] += $created;
+            } catch (Throwable $e) {
+                DB::rollBack();
+                $this->stats['failed'] += $ordered->count();
+
+                foreach ($ordered as $item) {
+                    $this->failed[] = [
+                        'row' => $item['row'],
+                        'nik' => $item['nip'],
+                        'errors' => [$e->getMessage()],
+                    ];
+                }
+
                 Log::error('EmployeeSalaryImport error: ' . $e->getMessage(), [
-                    'row' => $row->toArray(),
+                    'employee_id' => $employee->id,
+                    'rows' => $ordered->pluck('row')->all(),
                 ]);
             }
         }
+    }
+
+    protected function resolveEmployee(string $nip): ?Employee
+    {
+        if (! array_key_exists($nip, $this->employeeCache)) {
+            $employee = Employee::where('employee_code', $nip)
+                ->orWhere('nik', $nip)
+                ->orWhere('nip', $nip)
+                ->first();
+
+            if (! $employee) {
+                Log::warning("Employee lookup failed for nip/employee_code: '{$nip}'");
+            }
+
+            $this->employeeCache[$nip] = $employee;
+        }
+
+        return $this->employeeCache[$nip];
+    }
+
+    protected function isActiveOn(?Carbon $effectiveDate, ?Carbon $endDate, Carbon $today): bool
+    {
+        $starts = $effectiveDate === null || $effectiveDate->lte($today);
+        $ends = $endDate === null || $endDate->gte($today);
+
+        return $starts && $ends;
+    }
+
+    /**
+     * Tandai riwayat gaji karyawan aktif/nonaktif berdasarkan tanggal hari ini.
+     */
+    protected function recomputeActive(int $employeeId, Carbon $today): void
+    {
+        $todayStr = $today->toDateString();
+
+        EmployeeSalary::where('employee_id', $employeeId)
+            ->where(function ($q) use ($todayStr) {
+                $q->where('effective_date', '>', $todayStr)
+                    ->orWhere('end_date', '<', $todayStr);
+            })
+            ->update([
+                'is_active' => false,
+                'updated_at' => now(),
+            ]);
+
+        EmployeeSalary::where('employee_id', $employeeId)
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('effective_date')
+                    ->orWhere('effective_date', '<=', $todayStr);
+            })
+            ->where(function ($q) use ($todayStr) {
+                $q->whereNull('end_date')
+                    ->orWhere('end_date', '>=', $todayStr);
+            })
+            ->update([
+                'is_active' => true,
+                'updated_at' => now(),
+            ]);
     }
 
     protected function parseDate($value): ?Carbon
@@ -153,10 +263,10 @@ class EmployeeSalaryImport implements ToCollection, WithHeadingRow
 
         try {
             if (is_numeric($value)) {
-                return Carbon::instance(Date::excelToDateTimeObject($value));
+                return Carbon::instance(Date::excelToDateTimeObject($value))->startOfDay();
             }
 
-            return Carbon::parse($value);
+            return Carbon::parse($value)->startOfDay();
         } catch (\Exception $e) {
             return null;
         }

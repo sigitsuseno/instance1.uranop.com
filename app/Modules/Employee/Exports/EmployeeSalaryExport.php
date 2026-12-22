@@ -7,6 +7,7 @@ use DateTimeInterface;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithCustomStartCell;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -22,33 +23,33 @@ use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
 
 /**
  * Export riwayat gaji karyawan (/admin/employees/salaries).
  *
- * Satu baris = satu record gaji, dengan kolom mengikuti template berkas
- * gaji yang dipakai HR:
- *   NIP | Gaji Pokok | Tunjangan Skill | Insentive | Premi |
- *   Tanggal Efektif | Tanggal Akhir | Nomer Surat | Alasan
+ * Bentuk berkas mengikuti sample_data/template_gaji.xlsx:
+ *   Baris 1 : judul "Gaji Karyawan" (merge A1:H1)
+ *   Baris 2 : NIP | NAMA | GAJI POKOK | TUNJANGAN | PREMI | INSENTIF |
+ *             TANGGAL EFEKTIF | END_DATE
+ *   Baris 3 : data, satu baris = satu record gaji
  *
  * Catatan pemetaan:
- *   - "Tunjangan Skill" diambil dari kolom `tunjangan`.
- *   - "Insentive" belum punya kolom di tabel `employee_salaries`, jadi selalu
+ *   - "TUNJANGAN" diambil dari kolom `tunjangan`.
+ *   - "INSENTIF" belum punya kolom di tabel `employee_salaries`, jadi selalu
  *     ditulis 0 supaya bentuk berkasnya tetap sama.
  *   - Filter yang sedang aktif di halaman (pencarian, tipe perubahan, status)
  *     ikut dipakai, sehingga yang diexport sama dengan yang terlihat.
  */
-class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColumnWidths, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
+class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColumnWidths, WithCustomStartCell, WithCustomValueBinder, WithEvents, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
 {
-    private const LAST_COL = 'I';
+    private const LAST_COL = 'H';
+    private const HEADING_ROW = 2;
 
     /**
-     * NIP dan Nomer Surat ditulis sebagai teks: NIP bisa berawalan nol dan
-     * nomor surat memuat garis miring. Tanpa ini Excel mengubahnya menjadi
-     * angka/tanggal.
+     * NIP ditulis sebagai teks: bisa berawalan nol. Tanpa ini Excel
+     * mengubahnya menjadi angka.
      */
-    private const TEXT_COLUMNS = ['A', 'H'];
+    private const TEXT_COLUMNS = ['A'];
 
     protected array $filters;
 
@@ -59,12 +60,17 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
 
     public function title(): string
     {
-        return 'GAJI KARYAWAN';
+        return 'Gaji Karyawan';
+    }
+
+    public function startCell(): string
+    {
+        return 'A'.self::HEADING_ROW;
     }
 
     /**
-     * Tanggal dikirim sebagai serial number Excel agar format kolom F/G
-     * (DD/MM/YYYY) benar-benar dipakai dan tidak muncul jam.
+     * Tanggal dikirim sebagai serial number Excel agar format kolom G/H
+     * (dd-mm-yyyy) benar-benar dipakai dan tidak muncul jam.
      */
     public function bindValue(Cell $cell, $value)
     {
@@ -87,28 +93,26 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
     {
         return [
             'A' => NumberFormat::FORMAT_TEXT,
-            'B' => '#,##0',
             'C' => '#,##0',
             'D' => '#,##0',
             'E' => '#,##0',
-            'F' => NumberFormat::FORMAT_DATE_DDMMYYYY,
-            'G' => NumberFormat::FORMAT_DATE_DDMMYYYY,
-            'H' => NumberFormat::FORMAT_TEXT,
+            'F' => '#,##0',
+            'G' => 'dd-mm-yyyy',
+            'H' => 'dd-mm-yyyy',
         ];
     }
 
     public function columnWidths(): array
     {
         return [
-            'A' => 18,
-            'B' => 16,
-            'C' => 16,
+            'A' => 12,
+            'B' => 34,
+            'C' => 14,
             'D' => 16,
-            'E' => 16,
-            'F' => 14,
-            'G' => 14,
-            'H' => 26,
-            'I' => 40,
+            'E' => 14,
+            'F' => 13,
+            'G' => 16,
+            'H' => 14,
         ];
     }
 
@@ -155,14 +159,13 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
     {
         return [
             'NIP',
-            'Gaji Pokok',
-            'Tunjangan Skill',
-            'Insentive',
-            'Premi',
-            'Tanggal Efektif',
-            'Tanggal Akhir',
-            'Nomer Surat',
-            'Alasan',
+            'NAMA',
+            'GAJI POKOK',
+            'TUNJANGAN',
+            'PREMI',
+            'INSENTIF',
+            'TANGGAL EFEKTIF',
+            'END_DATE',
         ];
     }
 
@@ -172,14 +175,13 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
 
         return [
             $employee?->nip ?: ($employee?->employee_code ?? ''),
+            $employee?->name ?? '',
             (float) $salary->base_salary,
             (float) $salary->tunjangan,
-            0,
             (float) $salary->premi,
+            0,
             $salary->effective_date,
             $salary->end_date,
-            $salary->letter_number ?? '',
-            $salary->reason ?? '',
         ];
     }
 
@@ -189,17 +191,35 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
 
-                $lastRow = max($sheet->getHighestRow(), 1);
+                $lastRow = max($sheet->getHighestRow(), self::HEADING_ROW);
 
+                // Judul di baris 1, digabung selebar tabel.
+                $sheet->setCellValue('A1', 'Gaji Karyawan');
+                $sheet->mergeCells('A1:'.self::LAST_COL.'1');
                 $sheet->getStyle('A1:'.self::LAST_COL.'1')->applyFromArray([
                     'font' => [
-                        'size' => 10,
+                        'name' => 'Calibri',
+                        'size' => 14,
                         'bold' => true,
-                        'color' => ['rgb' => 'FFFFFF'],
+                    ],
+                    'alignment' => [
+                        'horizontal' => Alignment::HORIZONTAL_CENTER,
+                        'vertical' => Alignment::VERTICAL_CENTER,
+                    ],
+                ]);
+                $sheet->getRowDimension(1)->setRowHeight(24);
+
+                $headingRow = self::HEADING_ROW;
+                $sheet->getStyle('A'.$headingRow.':'.self::LAST_COL.$headingRow)->applyFromArray([
+                    'font' => [
+                        'name' => 'Calibri',
+                        'size' => 11,
+                        'bold' => true,
+                        'color' => ['rgb' => '000000'],
                     ],
                     'fill' => [
                         'fillType' => Fill::FILL_SOLID,
-                        'startColor' => ['rgb' => '4472C4'],
+                        'startColor' => ['rgb' => 'D9E1F2'],
                     ],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_CENTER,
@@ -208,53 +228,50 @@ class EmployeeSalaryExport implements FromQuery, WithColumnFormatting, WithColum
                     ],
                 ]);
 
-                $sheet->getRowDimension(1)->setRowHeight(20);
-
-                $sheet->getStyle('A1:'.self::LAST_COL.$lastRow)->applyFromArray([
-                    'font' => [
-                        'size' => 10,
-                    ],
+                $lastCell = self::LAST_COL.$lastRow;
+                $sheet->getStyle('A'.$headingRow.':'.$lastCell)->applyFromArray([
                     'borders' => [
                         'allBorders' => [
                             'borderStyle' => Border::BORDER_THIN,
-                            'color' => ['rgb' => '000000'],
+                            'color' => ['rgb' => 'BFBFBF'],
                         ],
                     ],
                 ]);
 
-                if ($lastRow >= 2) {
-                    $sheet->getStyle('A2:'.self::LAST_COL.$lastRow)
-                        ->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
+                if ($lastRow > $headingRow) {
+                    $dataFirst = $headingRow + 1;
+                    $sheet->getStyle('A'.$dataFirst.':'.$lastCell)->applyFromArray([
+                        'font' => [
+                            'name' => 'Calibri',
+                            'size' => 11,
+                        ],
+                        'alignment' => [
+                            'vertical' => Alignment::VERTICAL_CENTER,
+                        ],
+                    ]);
 
                     $alignments = [
                         'A' => Alignment::HORIZONTAL_LEFT,
-                        'B' => Alignment::HORIZONTAL_RIGHT,
+                        'B' => Alignment::HORIZONTAL_LEFT,
                         'C' => Alignment::HORIZONTAL_RIGHT,
                         'D' => Alignment::HORIZONTAL_RIGHT,
                         'E' => Alignment::HORIZONTAL_RIGHT,
-                        'F' => Alignment::HORIZONTAL_CENTER,
+                        'F' => Alignment::HORIZONTAL_RIGHT,
                         'G' => Alignment::HORIZONTAL_CENTER,
-                        'H' => Alignment::HORIZONTAL_LEFT,
-                        'I' => Alignment::HORIZONTAL_LEFT,
+                        'H' => Alignment::HORIZONTAL_CENTER,
                     ];
 
                     foreach ($alignments as $column => $horizontal) {
-                        $sheet->getStyle("{$column}2:{$column}{$lastRow}")
+                        $sheet->getStyle("{$column}{$dataFirst}:{$column}{$lastRow}")
                             ->getAlignment()->setHorizontal($horizontal);
                     }
                 }
 
-                // Siap cetak: landscape folio, header berulang di tiap halaman.
-                $sheet->getPageSetup()
-                    ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
-                    ->setPaperSize(PageSetup::PAPERSIZE_FOLIO)
-                    ->setFitToWidth(1)
-                    ->setFitToHeight(0);
-                $sheet->getPageSetup()->setFitToPage(true);
-                $sheet->getPageMargins()->setTop(0.5)->setRight(0.3)->setBottom(0.5)->setLeft(0.3);
+                $sheet->getStyle('A'.$headingRow.':'.self::LAST_COL.$headingRow)
+                    ->getAlignment()->setVertical(Alignment::VERTICAL_CENTER);
 
-                $sheet->getPageSetup()->setRowsToRepeatAtTopByStartAndEnd(1, 1);
-                $sheet->freezePane('A2');
+                // Header tetap terlihat saat scroll.
+                $sheet->freezePane('A'.($headingRow + 1));
             },
         ];
     }
