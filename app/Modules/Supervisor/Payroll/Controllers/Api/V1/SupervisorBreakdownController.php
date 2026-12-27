@@ -478,9 +478,9 @@ class SupervisorBreakdownController extends Controller
                     // ── Hitungan: Upah Lembur ──
                     $totalLemburJam = $lmCount + $lemburCount;
 
-                    // Zero overtime: GRP-ALLIN + GRP-GD (sama dgn admin GajiKaryawan)
+                    // Zero overtime: GRP-ALLIN (sama dgn admin GajiKaryawan; GRP-GD ikut lembur biasa)
                     $isZeroOvertime = $employee->groups()
-                        ->whereIn('reference_code', ['GRP-ALLIN', 'GRP-GD'])
+                        ->whereIn('reference_code', ['GRP-ALLIN'])
                         ->exists();
 
                     if ($isZeroOvertime) {

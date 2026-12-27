@@ -25,8 +25,8 @@ class GajiKaryawanController extends Controller
     private const STATUS_GENERATED = 'generated';
     private const STATUS_LOCKED    = 'locked';
 
-    // ─── ZERO OVERTIME (KEPUTUSAN #4): GRP-ALLIN + GRP-GD ───
-    private const ZERO_OVERTIME_GROUPS = ['GRP-ALLIN', 'GRP-GD'];
+    // ─── ZERO OVERTIME (KEPUTUSAN #4): GRP-ALLIN (GRP-GD tidak lagi di-0-kan, ikut uang lembur spt GRP-PS1) ───
+    private const ZERO_OVERTIME_GROUPS = ['GRP-ALLIN'];
 
     /**
      * GET /api/v1/payroll/gaji-karyawan?period_id=X&segment=Y
@@ -243,7 +243,7 @@ class GajiKaryawanController extends Controller
                 $gaji       = round(($gajiPokok / $fixedDays) * $hariKerja, 2);
                 $premiHadir = round(($premi / $fixedDays) * $hariKerja, 2);
 
-                // KEPUTUSAN #4: GRP-ALLIN & GRP-GD di-0-kan; GRP-SPR hanya LM
+                // KEPUTUSAN #4: GRP-ALLIN di-0-kan; GRP-SPR hanya LM; GRP-GD ikut lembur biasa
                 $isZeroOvertime = $employee->groups()->whereIn('reference_code', self::ZERO_OVERTIME_GROUPS)->exists();
 
                 if ($isZeroOvertime) {
