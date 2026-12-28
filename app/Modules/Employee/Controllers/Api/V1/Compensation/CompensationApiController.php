@@ -65,10 +65,23 @@ class CompensationApiController extends Controller
         $endDate = $dateInfo['end'];
         $label = $dateInfo['label'];
 
-        // Kompensasi murni mengikuti kontrak: kontrak masuk periode bila
-        // end_date kontrak berada di dalam rentang periode terpilih.
+        // Kontrak masuk periode bila:
+        //  a. end_date kontrak berada di dalam rentang periode terpilih, ATAU
+        //  b. kontrak sudah dibayar lewat group pada periode ini (paid_at dalam
+        //     [start, end + 7 hari]) — mis. group "DESEMBER (2)" dibayar 22 Des
+        //     untuk kontrak yang end_date-nya 25 Des s/d 4 Jan.
         $query = EmployeeContract::with(['employee'])
-            ->dueInCompensationPeriod($startDate->format('Y-m-d'), $endDate->format('Y-m-d'));
+            ->where(function ($q) use ($startDate, $endDate) {
+                $q->dueInCompensationPeriod($startDate->format('Y-m-d'), $endDate->format('Y-m-d'))
+                  ->orWhere(function ($q2) use ($startDate, $endDate) {
+                      $q2->whereNotNull('comp_group')
+                         ->whereNotNull('compensation_paid_at')
+                         ->whereBetween('compensation_paid_at', [
+                             $startDate->format('Y-m-d') . ' 00:00:00',
+                             $endDate->copy()->addDays(7)->format('Y-m-d') . ' 23:59:59',
+                         ]);
+                  });
+            });
 
         // Filter opsional: hanya tampilkan kontrak terakhir (is_latest = true)
         if ($request->boolean('is_latest')) {
