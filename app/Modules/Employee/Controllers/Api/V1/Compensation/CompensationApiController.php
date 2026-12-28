@@ -353,7 +353,8 @@ class CompensationApiController extends Controller
             // sumber yang sama dengan daftar/export (employee_salaries), bukan
             // employee_salary_components, supaya nominal slip tidak pernah beda.
             $period = sprintf('%d-%02d', $year, $month);
-            $gajiPokok = $employee->gaji_pokok($period);
+            // Gaji pokok mengikuti tanggal akhir kontrak (effective_date <= end_date).
+            $gajiPokok = $employee->baseSalaryUntil($contract->end_date);
             $tjMasaKerja = $employee->tjMasaKerja($period);
             // Masa kerja efektif (bulan penuh) — murni dari tanggal kontrak.
             $durationMonths = $contract->compensationMonths();
@@ -456,7 +457,9 @@ class CompensationApiController extends Controller
     {
         $employee = $contract->employee;
 
-        $gajiPokok      = $employee ? $employee->gaji_pokok($period) : 0;
+        // Gaji pokok mengikuti tanggal akhir kontrak (effective_date <= end_date),
+        // bukan akhir bulan periode terpilih.
+        $gajiPokok      = $employee ? $employee->baseSalaryUntil($contract->end_date) : 0;
         $tjMasaKerja    = $employee ? $employee->tjMasaKerja($period) : 0;
         $durationMonths = $contract->compensationMonths();
         $monthlyRate    = $gajiPokok > 0 ? ($gajiPokok + $tjMasaKerja) / 12 : 0;

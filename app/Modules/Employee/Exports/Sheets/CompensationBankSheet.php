@@ -34,7 +34,7 @@ class CompensationBankSheet implements WithTitle, WithEvents, WithColumnWidths
 
             $period = sprintf('%d-%02d', $this->year, $this->month);
 
-            $gajiPokok = $employee->gaji_pokok($period);
+            $gajiPokok = $employee->baseSalaryUntil($contract->end_date);
             $tjMasaKerja = $employee->tjMasaKerja($period);
             // Masa kerja efektif (bulan penuh) — mengikuti resign bila berhenti lebih awal.
             $durationMonths = $contract->compensationMonths();

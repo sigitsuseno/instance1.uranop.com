@@ -159,7 +159,8 @@ class SupervisorCompensationController extends Controller
             // sumber yang sama dengan daftar/export (employee_salaries), bukan
             // employee_salary_components, supaya nominal slip tidak pernah beda.
             $period = sprintf('%d-%02d', $year, $month);
-            $gajiPokok = $employee->gaji_pokok($period);
+            // Gaji pokok mengikuti tanggal akhir kontrak (effective_date <= end_date).
+            $gajiPokok = $employee->baseSalaryUntil($contract->end_date);
             $tjMasaKerja = $employee->tjMasaKerja($period);
             // Masa kerja efektif (bulan penuh) — murni dari tanggal kontrak.
             $durationMonths = $contract->compensationMonths();

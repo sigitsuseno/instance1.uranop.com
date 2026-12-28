@@ -83,7 +83,7 @@ class CompensationMainSheet implements FromArray, WithEvents, WithStyles, WithCo
                 $employee = $contract->employee;
                 $period = sprintf('%d-%02d', $this->year, $this->month);
 
-                $gajiPokok = $employee ? $employee->gaji_pokok($period) : 0;
+                $gajiPokok = $employee ? $employee->baseSalaryUntil($contract->end_date) : 0;
                 $tjMasaKerja = $employee ? $employee->tjMasaKerja($period) : 0;
                 // Masa kerja efektif (bulan penuh) — mengikuti resign bila berhenti lebih awal.
                 $durationMonths = $contract->compensationMonths();

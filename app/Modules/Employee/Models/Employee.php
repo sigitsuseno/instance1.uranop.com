@@ -255,6 +255,38 @@ class Employee extends Model
     }
 
     /**
+     * Ambil gaji pokok yang berlaku sampai tanggal tertentu (inklusif).
+     * Dipakai kompensasi: acuannya end_date kontrak, bukan akhir bulan periode.
+     */
+    public function baseSalaryUntil($date): float
+    {
+        if (!$date) {
+            return $this->baseSalary();
+        }
+
+        $dateStr = $date instanceof \Carbon\CarbonInterface
+            ? $date->toDateString()
+            : Carbon::parse($date)->toDateString();
+
+        $salary = $this->salaries()
+            ->whereNotNull('effective_date')
+            ->whereDate('effective_date', '<=', $dateStr)
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->first();
+
+        return (float) ($salary?->base_salary ?? $this->base_salary ?? 0);
+    }
+
+    /**
+     * Alias untuk baseSalaryUntil()
+     */
+    public function gaji_pokok_until($date): float
+    {
+        return $this->baseSalaryUntil($date);
+    }
+
+    /**
      * Ambil premi / bonus tetap dari employee_salaries.
      */
     public function premi(?string $period = null): float

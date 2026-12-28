@@ -78,7 +78,7 @@ class CompensationResumeSheet implements WithTitle, WithEvents, WithColumnWidths
                 continue;
             }
 
-            $gajiPokok = $employee->gaji_pokok($period);
+            $gajiPokok = $employee->baseSalaryUntil($contract->end_date);
             $tjMasaKerja = $employee->tjMasaKerja($period);
             // Masa kerja efektif (bulan penuh) — mengikuti resign bila berhenti lebih awal.
             $durationMonths = $contract->compensationMonths();
