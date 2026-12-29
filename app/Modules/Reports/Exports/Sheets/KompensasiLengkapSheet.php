@@ -91,7 +91,9 @@ class KompensasiLengkapSheet implements FromArray, WithEvents, WithStyles, WithC
         $employee = $contract?->employee;
         $period   = sprintf('%d-%02d', $year, $month);
 
-        $gajiPokok      = $employee ? (float) $employee->gaji_pokok($period) : 0.0;
+        // Gaji pokok mengikuti tanggal akhir kontrak (effective_date <= end_date),
+        // konsisten dengan halaman /admin/employees/kompensasi.
+        $gajiPokok      = $employee ? (float) $employee->baseSalaryUntil($contract->end_date) : 0.0;
         $tjMasaKerja    = $employee ? (float) $employee->tjMasaKerja($period) : 0.0;
         // Masa kerja efektif (bulan penuh) — mengikuti resign bila berhenti lebih awal.
         $durationMonths = $contract && method_exists($contract, 'compensationMonths')

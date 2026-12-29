@@ -207,7 +207,8 @@ class RekapPphKompensasiController extends Controller
 
             // Nominal per kontrak, sama seperti halaman /admin/employees/kompensasi:
             // (gaji pokok + tj. masa kerja) / 12 × masa kerja efektif, dibulatkan ke atas.
-            $gajiPokok      = $emp->gaji_pokok($periodStr);
+            // Gaji pokok mengikuti tanggal akhir kontrak (effective_date <= end_date).
+            $gajiPokok      = $emp->baseSalaryUntil($contract->end_date);
             $tjMasaKerja    = $emp->tjMasaKerja($periodStr);
             $durationMonths = $contract->compensationMonths();
             $monthlyRate    = $gajiPokok > 0 ? ($gajiPokok + $tjMasaKerja) / 12 : 0;
