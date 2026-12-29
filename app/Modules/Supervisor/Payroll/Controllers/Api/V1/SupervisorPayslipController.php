@@ -121,6 +121,9 @@ class SupervisorPayslipController extends Controller
             }
         }
 
+        // Karyawan tertentu: sisa cuti di slip selalu 0
+        $leaveBalances = \App\Modules\Payroll\Support\PayslipLeaveOverride::apply($leaveBalances, $employeeIds);
+
         // --- Other segment data (untuk split period cross-reference) ---
         $otherSegmentRecords = collect();
         if ($period->is_split) {
